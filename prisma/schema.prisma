@@ -1,0 +1,34 @@
+import { PrismaClient } from '@prisma/client'
+import { PrismaNeon } from '@prisma/adapter-neon'
+import { Pool, neonConfig } from '@neondatabase/serverless'
+import ws from 'ws'
+
+// 1. Serverless environment mein WebSocket setup zaroori hai
+if (typeof window === 'undefined') {
+  neonConfig.webSocketConstructor = ws
+}
+
+const prismaClientSingleton = () => {
+  // 2. Neon Connection Pool
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL })
+  
+  // 3. Adapter initialization with explicit casting
+  // 'as any' runtime par 'bind' errors ko bypass karne mein madad karta hai
+  const adapter = new PrismaNeon(pool) as any
+
+  return new PrismaClient({ 
+    adapter,
+    log: ['query', 'error', 'warn'], // Taake terminal mein pata chale kya ho raha hai
+  })
+}
+
+// 4. Global variable for Singleton pattern
+const globalForPrisma = globalThis as unknown as {
+  prisma: ReturnType<typeof prismaClientSingleton> | undefined
+}
+
+const prisma = globalForPrisma.prisma ?? prismaClientSingleton()
+
+export default prisma
+
+if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma
